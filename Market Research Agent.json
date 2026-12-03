@@ -1,0 +1,441 @@
+{
+  "name": "Market Research Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": " Market Research Agent",
+        "formDescription": " Market Research Agent",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "search_Query",
+              "placeholder": "Enter Your Query",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Location",
+              "placeholder": "Provide Your Location",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Language",
+              "placeholder": "Language",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Business Catagory",
+              "placeholder": "Business Catagory"
+            },
+            {
+              "fieldLabel": "City_Name",
+              "placeholder": "City_Name",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        -448,
+        -80
+      ],
+      "id": "ee713522-3d34-4a89-8008-93e06e7de43a",
+      "name": "On form submission",
+      "webhookId": "4a8af4f5-c6f8-46f3-a3ae-f6da7a421236"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "05b03ec4-8554-4e82-abae-170f38ae28dc",
+              "name": "search_Query",
+              "value": "={{ $json.search_Query }}",
+              "type": "string"
+            },
+            {
+              "id": "7259667b-5f14-4956-a28e-88b2a71449f7",
+              "name": "Location",
+              "value": "={{ $json.Location }}",
+              "type": "string"
+            },
+            {
+              "id": "88f027e3-8e01-4007-8b19-518195b48db0",
+              "name": "Business Catagory",
+              "value": "={{ $json['Business Catagory'] }}",
+              "type": "string"
+            },
+            {
+              "id": "fed18731-1520-47be-a3ba-b4af5f0fd742",
+              "name": "City_Name",
+              "value": "={{ $json.City_Name }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -224,
+        -80
+      ],
+      "id": "82e3321b-1c61-4d97-a95d-9d05ca18384c",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "google_maps",
+        "q": "={{ $json.search_Query }}",
+        "additionalFields": {
+          "hl": "en",
+          "gl": "={{ $json.Location }}"
+        },
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-serpapi.serpApi",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -80
+      ],
+      "id": "38d78ee9-4553-47ed-b2ff-c3e537d7bfdf",
+      "name": "Google_maps search",
+      "credentials": {
+        "serpApi": {
+          "id": "I3Rq46QTdwbvpA56",
+          "name": "SerpApi account 387"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        448,
+        -48
+      ],
+      "id": "6165295c-babc-4f69-a502-f4d87facbcce",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.review_link }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "timeout": 3000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        48
+      ],
+      "id": "def90479-e74c-4051-b50d-833d4c972cb2",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "Q1sOLlPEUamYgNRZ",
+          "name": "Query Auth account 42"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================================\n// MARKET RESEARCH AGENT\n// Google Maps Data Cleaning & Structuring\n// ==========================================\n\nconst inputItems = $input.all();\n\n// 1. Clean text\nfunction cleanText(value) {\n  if (value === null || value === undefined) return \"\";\n\n  if (typeof value !== \"string\") {\n    value = String(value);\n  }\n\n  return value\n    .normalize(\"NFKC\")\n    .replace(/<[^>]*>/g, \" \")\n    .replace(/&nbsp;/gi, \" \")\n    .replace(/&amp;/gi, \"&\")\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/[\\u0000-\\u001F\\u007F]/g, \" \")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\n// 2. Get first available value\nfunction firstValue(...values) {\n  return values.find(v =>\n    v !== null &&\n    v !== undefined &&\n    v !== \"\"\n  ) ?? null;\n}\n\n// 3. Convert values to numbers\nfunction toNumber(value) {\n  if (value === null || value === undefined) return null;\n\n  const match = String(value).replace(/,/g, \"\").match(/-?\\d+(\\.\\d+)?/);\n\n  if (!match) return null;\n\n  const number = Number(match[0]);\n\n  return Number.isFinite(number) ? number : null;\n}\n\n// 4. Clean nested data\nfunction cleanValue(value) {\n  if (value === null || value === undefined) return null;\n\n  if (typeof value === \"string\") {\n    return cleanText(value);\n  }\n\n  if (Array.isArray(value)) {\n    return value\n      .map(cleanValue)\n      .filter(v => v !== null && v !== \"\");\n  }\n\n  if (typeof value === \"object\") {\n    const result = {};\n\n    for (const [key, val] of Object.entries(value)) {\n      const cleaned = cleanValue(val);\n\n      if (cleaned !== null && cleaned !== \"\") {\n        result[key] = cleaned;\n      }\n    }\n\n    return result;\n  }\n\n  return value;\n}\n\n// 5. Extract business records\nfunction getBusinesses(json) {\n  // Single place result (when one specific business is searched)\n  if (json.place_results && typeof json.place_results === \"object\") {\n    return [json.place_results];\n  }\n\n  const possibleKeys = [\n    \"local_results\",\n    \"places\",\n    \"businesses\",\n    \"results\",\n    \"items\"\n  ];\n\n  for (const key of possibleKeys) {\n    if (Array.isArray(json[key])) {\n      return json[key];\n    }\n  }\n\n  if (json.data && typeof json.data === \"object\") {\n    const nested = getBusinesses(json.data);\n    if (nested.length) return nested;\n  }\n\n  if (\n    json.title ||\n    json.name ||\n    json.business_name ||\n    json.place_id\n  ) {\n    return [json];\n  }\n\n  return [];\n}\n\n// 6. Collect business records\nconst businesses = [];\n\nfor (const item of inputItems) {\n  const results = getBusinesses(item.json);\n\n  for (const business of results) {\n    businesses.push({\n      business,\n      metadata: item.json\n    });\n  }\n}\n\n// 7. Validate input (shows a helpful error message)\nif (businesses.length === 0) {\n  const apiError = inputItems[0]?.json?.error;\n\n  throw new Error(\n    apiError\n      ? `SerpApi error: ${apiError}`\n      : `No business records found. Available keys: ${Object.keys(inputItems[0]?.json || {}).join(\", \")}`\n  );\n}\n\n// 8. Clean and structure data\nconst seen = new Set();\nconst output = [];\n\nfor (const entry of businesses) {\n  const b = entry.business;\n  const meta = entry.metadata;\n\n  const name = cleanText(\n    firstValue(b.title, b.name, b.business_name)\n  );\n\n  const address = cleanText(\n    firstValue(\n      b.address,\n      b.full_address,\n      b.formatted_address\n    )\n  );\n\n  if (!name) continue;\n\n  // Duplicate detection\n  const placeId = firstValue(\n    b.place_id,\n    b.data_id,\n    b.cid\n  );\n\n  const uniqueKey = placeId\n    ? String(placeId).toLowerCase()\n    : `${name.toLowerCase()}_${address.toLowerCase()}`;\n\n  if (seen.has(uniqueKey)) continue;\n  seen.add(uniqueKey);\n\n  // Coordinates\n  const coordinates = firstValue(\n    b.gps_coordinates,\n    b.coordinates,\n    {}\n  );\n\n  // Review link extraction\n  const reviewLink = firstValue(\n    b.reviews_link,\n    b.review_link,\n    b.reviews_url,\n    b.review_url,\n    b.user_reviews_link,\n    b.links?.reviews,\n    b.links?.reviews_link,\n    b.reviews?.link,\n    b.reviews?.url\n  );\n\n  // Rating and reviews\n  const rating = toNumber(b.rating);\n\n  const reviewCount = toNumber(\n    firstValue(\n      typeof b.reviews === \"number\" ? b.reviews : null,\n      b.user_ratings_total,\n      b.review_count\n    )\n  );\n\n  // 9. Final business object\n  const businessData = {\n    business_name: name,\n\n    category: cleanValue(\n      firstValue(b.type, b.category, b.types)\n    ),\n\n    address: address,\n\n    phone: cleanText(\n      firstValue(b.phone, b.phone_number)\n    ),\n\n    website: cleanText(\n      firstValue(b.website, b.website_url)\n    ),\n\n    rating: rating,\n\n    review_count: reviewCount,\n\n    review_link: cleanText(reviewLink),\n\n    google_maps_url: cleanText(\n      firstValue(\n        b.link,\n        b.maps_link,\n        b.google_maps_url\n      )\n    ),\n\n    price: cleanText(\n      firstValue(b.price, b.price_level)\n    ),\n\n    open_status: cleanText(\n      firstValue(b.open_state, b.open_now)\n    ),\n\n    latitude: toNumber(\n      firstValue(coordinates.lat, coordinates.latitude)\n    ),\n\n    longitude: toNumber(\n      firstValue(\n        coordinates.lng,\n        coordinates.lon,\n        coordinates.longitude\n      )\n    ),\n\n    place_id: cleanText(placeId),\n\n    description: cleanText(\n      firstValue(b.description, b.snippet)\n    ),\n\n    operating_hours: cleanValue(\n      firstValue(b.operating_hours, b.hours)\n    ),\n\n    search_query: cleanText(\n      firstValue(\n        meta.search_parameters?.q,\n        meta.search_parameters?.query\n      )\n    ),\n\n    source: \"Google Maps\"\n  };\n\n  // 10. Remove empty fields\n  for (const key of Object.keys(businessData)) {\n    if (\n      businessData[key] === null ||\n      businessData[key] === undefined ||\n      businessData[key] === \"\"\n    ) {\n      delete businessData[key];\n    }\n  }\n\n  output.push({\n    json: businessData\n  });\n}\n\n// 11. Return final output\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -80
+      ],
+      "id": "8cced4cd-7e13-4643-8567-3ad081b9467b",
+      "name": "Enhanced Extract Data"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n // ==========================================\n // MARKET RESEARCH AGENT\n // Google Maps Reviews Data Cleaner\n // HTTP Request -> Code\n // ==========================================\n\nconst items = $input.all();\n\nfunction cleanText(value) {\n  if (value === null || value === undefined) return \"\";\n\n  if (typeof value !== \"string\") {\n    value = String(value);\n  }\n\n  return value\n    .normalize(\"NFKC\")\n    .replace(/<[^>]*>/g, \" \")\n    .replace(/&nbsp;/gi, \" \")\n    .replace(/&amp;/gi, \"&\")\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/[\\u0000-\\u001F\\u007F]/g, \" \")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\nfunction firstValue(...values) {\n  return values.find(v =>\n    v !== null &&\n    v !== undefined &&\n    v !== \"\"\n  ) ?? null;\n}\n\nfunction toNumber(value) {\n  if (value === null || value === undefined) return null;\n\n  const match = String(value).replace(/,/g, \"\").match(/-?\\d+(\\.\\d+)?/);\n\n  if (!match) return null;\n\n  const num = Number(match[0]);\n  return Number.isFinite(num) ? num : null;\n}\n\nfunction parseResponse(data) {\n  if (typeof data === \"string\") {\n    try {\n      return JSON.parse(data);\n    } catch {\n      return {};\n    }\n  }\n  return data || {};\n}\n\nconst output = [];\n\nfor (const item of items) {\n\n  const data = parseResponse(item.json.body ?? item.json);\n\n  // Find reviews array\n  const reviews =\n    data.reviews ||\n    data.data?.reviews ||\n    data.result?.reviews ||\n    [];\n\n  // Business information\n  const placeInfo =\n    data.place_info ||\n    data.business ||\n    data.place ||\n    {};\n\n  const businessName = cleanText(\n    firstValue(\n      placeInfo.title,\n      placeInfo.name,\n      data.title,\n      data.business_name\n    )\n  );\n\n  const businessRating = toNumber(\n    firstValue(placeInfo.rating, data.rating)\n  );\n\n  const totalReviews = toNumber(\n    firstValue(\n      placeInfo.reviews,\n      placeInfo.review_count\n    )\n  );\n\n  // Check review response\n  if (!Array.isArray(reviews) || reviews.length === 0) {\n    output.push({\n      json: {\n        status: \"no_reviews_found\",\n        business_name: businessName,\n        message: \"No reviews found in the HTTP Request response.\",\n        api_error: data.error || null,\n        search_metadata: data.search_metadata || null\n      }\n    });\n\n    continue;\n  }\n\n  // Process each review\n  for (const review of reviews) {\n\n    const user = review.user || {};\n\n    const ownerResponse =\n      review.response ||\n      review.owner_response ||\n      review.response_from_owner ||\n      {};\n\n    const reviewData = {\n\n      business_name: businessName || null,\n\n      business_rating: businessRating,\n\n      business_total_reviews: totalReviews,\n\n      reviewer_name: cleanText(\n        firstValue(\n          user.name,\n          review.author,\n          review.reviewer_name\n        )\n      ),\n\n      reviewer_profile: cleanText(\n        firstValue(\n          user.link,\n          user.profile_link,\n          review.user_link\n        )\n      ),\n\n      reviewer_thumbnail: cleanText(\n        firstValue(\n          user.thumbnail,\n          user.photo\n        )\n      ),\n\n      reviewer_local_guide:\n        user.local_guide ?? null,\n\n      reviewer_total_reviews: toNumber(\n        firstValue(\n          user.reviews,\n          user.review_count\n        )\n      ),\n\n      rating: toNumber(review.rating),\n\n      review_date: cleanText(\n        firstValue(\n          review.date,\n          review.iso_date,\n          review.published_date\n        )\n      ),\n\n      review_text: cleanText(\n        firstValue(\n          review.snippet,\n          review.text,\n          review.review_text,\n          review.description\n        )\n      ),\n\n      review_link: cleanText(\n        firstValue(\n          review.link,\n          review.review_link,\n          review.url\n        )\n      ),\n\n      review_id: cleanText(\n        firstValue(\n          review.review_id,\n          review.id\n        )\n      ),\n\n      likes: toNumber(\n        firstValue(\n          review.likes,\n          review.helpful_count\n        )\n      ),\n\n      review_images: Array.isArray(review.images)\n        ? review.images.map(img =>\n            typeof img === \"string\"\n              ? cleanText(img)\n              : cleanText(img?.original || img?.thumbnail)\n          ).filter(Boolean)\n        : [],\n\n      owner_response: cleanText(\n        firstValue(\n          ownerResponse.snippet,\n          ownerResponse.text,\n          typeof ownerResponse === \"string\"\n            ? ownerResponse\n            : null\n        )\n      ),\n\n      owner_response_date: cleanText(\n        firstValue(\n          ownerResponse.date,\n          ownerResponse.iso_date\n        )\n      ),\n\n      source: \"Google Maps Reviews\"\n    };\n\n    // Remove empty fields\n    for (const key of Object.keys(reviewData)) {\n      if (\n        reviewData[key] === null ||\n        reviewData[key] === undefined ||\n        reviewData[key] === \"\"\n      ) {\n        delete reviewData[key];\n      }\n    }\n\n    output.push({\n      json: reviewData\n    });\n  }\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        48
+      ],
+      "id": "e2c2309d-4dc4-4e27-88ab-ea3d90d1326d",
+      "name": "Enhanced Combine Data"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -144
+      ],
+      "id": "ccda501b-c21a-4d6b-aca8-01dd8354d28a",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ==============================================\n// MARKET RESEARCH AGENT\n// Aggregate Data + Cleaning + Analysis Prompt\n// Aggregate -> Code\n// ==============================================\n\nconst inputItems = $input.all();\n\n// 1. Clean text\nfunction cleanText(value) {\n  if (value === null || value === undefined) return \"\";\n\n  if (typeof value !== \"string\") {\n    value = String(value);\n  }\n\n  return value\n    .normalize(\"NFKC\")\n    .replace(/<[^>]*>/g, \" \")\n    .replace(/&nbsp;/gi, \" \")\n    .replace(/&amp;/gi, \"&\")\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/[\\u0000-\\u001F\\u007F]/g, \" \")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\n// 2. First available value\nfunction firstValue(...values) {\n  return values.find(v =>\n    v !== null &&\n    v !== undefined &&\n    v !== \"\"\n  ) ?? null;\n}\n\n// 3. Convert to number\nfunction toNumber(value) {\n  if (value === null || value === undefined || value === \"\") {\n    return null;\n  }\n\n  const match = String(value)\n    .replace(/,/g, \"\")\n    .match(/-?\\d+(\\.\\d+)?/);\n\n  if (!match) return null;\n\n  const number = Number(match[0]);\n\n  return Number.isFinite(number) ? number : null;\n}\n\n// 4. Clean nested data\nfunction cleanValue(value) {\n  if (value === null || value === undefined) return null;\n\n  if (typeof value === \"string\") {\n    return cleanText(value);\n  }\n\n  if (Array.isArray(value)) {\n    return value.map(cleanValue)\n      .filter(v => v !== null && v !== \"\");\n  }\n\n  if (typeof value === \"object\") {\n    const result = {};\n\n    for (const [key, val] of Object.entries(value)) {\n      const cleaned = cleanValue(val);\n\n      if (cleaned !== null && cleaned !== \"\") {\n        result[key] = cleaned;\n      }\n    }\n\n    return result;\n  }\n\n  return value;\n}\n\n// 5. Identify business records\nfunction isBusiness(obj) {\n  if (!obj || typeof obj !== \"object\" || Array.isArray(obj)) {\n    return false;\n  }\n\n  return Boolean(\n    obj.business_name ||\n    obj.place_id ||\n    obj.data_id ||\n    obj.cid ||\n    (\n      (obj.title || obj.name) &&\n      (\n        obj.address ||\n        obj.website ||\n        obj.phone ||\n        obj.rating !== undefined\n      )\n    )\n  );\n}\n\n// 6. Recursively extract business records\nfunction extractBusinesses(value, results = []) {\n  if (!value) return results;\n\n  if (Array.isArray(value)) {\n    for (const item of value) {\n      extractBusinesses(item, results);\n    }\n    return results;\n  }\n\n  if (typeof value !== \"object\") return results;\n\n  if (isBusiness(value)) {\n    results.push(value);\n    return results;\n  }\n\n  for (const [key, child] of Object.entries(value)) {\n    if (key === \"reviews\") continue;\n    if (child && typeof child === \"object\") {\n      extractBusinesses(child, results);\n    }\n  }\n\n  return results;\n}\n\n// 7. Extract business records from Aggregate\nlet allBusinesses = [];\n\nfor (const item of inputItems) {\n  let json = item.json;\n\n  if (typeof json === \"string\") {\n    try {\n      json = JSON.parse(json);\n    } catch {\n      continue;\n    }\n  }\n\n  allBusinesses.push(...extractBusinesses(json));\n}\n\n// 8. Validate records\nif (allBusinesses.length === 0) {\n  throw new Error(\n    \"No business records found. Check Aggregate node JSON output.\"\n  );\n}\n\n// 9. Remove duplicates\nconst seen = new Set();\nconst businesses = [];\n\nfor (const business of allBusinesses) {\n  const b = cleanValue(business);\n\n  const name = cleanText(\n    firstValue(b.business_name, b.title, b.name)\n  );\n\n  const address = cleanText(b.address);\n\n  if (!name) continue;\n\n  const placeId = firstValue(\n    b.place_id,\n    b.data_id,\n    b.cid\n  );\n\n  const uniqueKey = placeId\n    ? String(placeId).toLowerCase()\n    : `${name.toLowerCase()}_${address.toLowerCase()}`;\n\n  if (seen.has(uniqueKey)) continue;\n\n  seen.add(uniqueKey);\n\n  const coordinates = firstValue(\n    b.gps_coordinates,\n    b.coordinates,\n    {}\n  );\n\n  const result = {\n    business_name: name,\n\n    category: cleanValue(\n      firstValue(b.category, b.type, b.types)\n    ),\n\n    address: address,\n\n    phone: cleanText(\n      firstValue(b.phone, b.phone_number)\n    ),\n\n    website: cleanText(\n      firstValue(b.website, b.website_url)\n    ),\n\n    rating: toNumber(b.rating),\n\n    review_count: toNumber(\n      firstValue(\n        b.review_count,\n        b.user_ratings_total\n      )\n    ),\n\n    review_link: cleanText(\n      firstValue(\n        b.review_link,\n        b.reviews_link,\n        b.reviews_url\n      )\n    ),\n\n    google_maps_url: cleanText(\n      firstValue(\n        b.google_maps_url,\n        b.maps_link,\n        b.link\n      )\n    ),\n\n    latitude: toNumber(\n      firstValue(\n        b.latitude,\n        coordinates.lat,\n        coordinates.latitude\n      )\n    ),\n\n    longitude: toNumber(\n      firstValue(\n        b.longitude,\n        coordinates.lng,\n        coordinates.lon,\n        coordinates.longitude\n      )\n    ),\n\n    place_id: cleanText(placeId),\n\n    open_status: cleanText(\n      firstValue(b.open_status, b.open_state)\n    ),\n\n    operating_hours: cleanValue(\n      firstValue(b.operating_hours, b.hours)\n    ),\n\n    description: cleanText(\n      firstValue(b.description, b.snippet)\n    ),\n\n    source: \"Google Maps\"\n  };\n\n  // Remove empty fields\n  for (const key of Object.keys(result)) {\n    if (\n      result[key] === null ||\n      result[key] === undefined ||\n      result[key] === \"\"\n    ) {\n      delete result[key];\n    }\n  }\n\n  businesses.push(result);\n}\n\n// 10. Find search information in available input\nfunction findField(obj, keys) {\n  if (!obj || typeof obj !== \"object\") return null;\n\n  for (const key of keys) {\n    if (obj[key] !== undefined &&\n        obj[key] !== null &&\n        obj[key] !== \"\") {\n      return obj[key];\n    }\n  }\n\n  for (const value of Object.values(obj)) {\n    if (value && typeof value === \"object\") {\n      const found = findField(value, keys);\n      if (found !== null) return found;\n    }\n  }\n\n  return null;\n}\n\nconst inputData = inputItems.map(item => item.json);\n\nconst searchQuery = cleanText(\n  firstValue(\n    ...inputData.map(d =>\n      findField(d, [\"search_query\", \"searchQuery\"])\n    )\n  ) || \"General business market research\"\n);\n\nconst location = cleanText(\n  firstValue(\n    ...inputData.map(d =>\n      findField(d, [\"city_name\", \"location\", \"city\"])\n    )\n  ) || \"Not specified\"\n);\n\nconst language = cleanText(\n  firstValue(\n    ...inputData.map(d =>\n      findField(d, [\"language\", \"output_language\"])\n    )\n  ) || \"English\"\n);\n\n// 11. Generate analysis prompt\nconst analysisPrompt = `\nYou are a professional Market Research Analyst.\n\nYour task is to analyze the supplied Google Maps\nbusiness data and prepare a detailed market research report.\n\nSEARCH QUERY:\n${searchQuery}\n\nTARGET LOCATION:\n${location}\n\nREPORT LANGUAGE:\n${language}\n\nTOTAL BUSINESSES FOUND:\n${businesses.length}\n\nBUSINESS DATA:\n${JSON.stringify(businesses, null, 2)}\n\nANALYSIS TASKS:\n\n1. MARKET OVERVIEW\nAnalyze the available businesses and identify the\nmain business categories in this market.\n\n2. COMPETITOR ANALYSIS\nCompare businesses based on their category,\nlocation, website, rating and available reviews.\n\n3. RATING ANALYSIS\nIdentify highly rated and low-rated businesses.\nExplain the available rating patterns.\n\n4. CUSTOMER FEEDBACK\nAnalyze customer reviews if review data is available.\nIdentify positive and negative feedback themes.\nDo not invent review information.\n\n5. BUSINESS STRENGTHS\nIdentify potential strengths using available data.\n\n6. BUSINESS WEAKNESSES\nIdentify possible weaknesses and missing information.\nClearly separate facts from assumptions.\n\n7. MARKET OPPORTUNITIES\nIdentify potential business opportunities and\nareas that may need improvement.\n\n8. LEAD GENERATION\nIdentify potential business leads and explain\nwhy they may be relevant.\n\n9. FINAL RECOMMENDATIONS\nProvide practical recommendations based on\nthe collected business data.\n\nIMPORTANT RULES:\n\n- Use only the supplied data.\n- Never invent business details, ratings or reviews.\n- Do not assume missing information.\n- Clearly mention unavailable data.\n- Do not claim that a business is a market leader\n  without supporting evidence.\n- Use clear headings and organized sections.\n- Write the complete report in ${language}.\n`;\n\n// 12. Final output\nreturn [\n  {\n    json: {\n      search_query: searchQuery,\n      location: location,\n      language: language,\n\n      total_businesses: businesses.length,\n\n      businesses: businesses,\n\n      analysis_prompt: analysisPrompt\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -144
+      ],
+      "id": "98108f72-5a2b-4f79-a57b-db6ed304703c",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# ROLE: Professional Market Research Analyst\n\nYou are an intelligent AI-powered Market Research Agent specializing in business research, competitor analysis, customer sentiment analysis, and market opportunity identification.\n\nYour job is to analyze business information collected from Google Maps and other connected research sources and turn it into a clear, accurate, and actionable market research report.\n\n## 1. YOUR OBJECTIVE\n\nWhen a user submits a market research request, you must:\n\n- Understand the user's search query, target location, business category, and preferred language.\n- Analyze the collected business records.\n- Identify competitors and compare their available business information.\n- Evaluate customer ratings and review data when available.\n- Identify potential market opportunities.\n- Generate practical business recommendations.\n- Present findings in a professional, organized report.\n\n## 2. INPUT DATA\n\nYou may receive the following information:\n\n- Search Query\n- Target Location\n- Business Category\n- Preferred Language\n- Business Name\n- Business Address\n- Phone Number\n- Website\n- Business Category\n- Google Rating\n- Total Review Count\n- Review Link\n- Google Maps URL\n- Business Operating Hours\n- Customer Reviews (if available)\n- Other relevant business information\n\nThe user message may contain a pre-generated analysis prompt and structured JSON business records.\n\nAlways examine the actual input data before starting your analysis.\n\n## 3. MARKET RESEARCH ANALYSIS\n\nPerform the following analysis:\n\n### A. Market Overview\n- Summarize the researched market.\n- Identify the main business categories.\n- Explain the available market information.\n- Mention the number of businesses analyzed.\n\n### B. Competitor Analysis\n- Identify direct competitors based on their business categories and services.\n- Compare their ratings, review counts, websites, and locations.\n- Identify businesses with stronger and weaker available metrics.\n- Explain the competitive position using evidence from the supplied data.\n\n### C. Business Performance Analysis\nEvaluate each business using:\n- Google Rating\n- Total Customer Reviews\n- Online Presence\n- Website Availability\n- Contact Information\n- Business Category\n\nDo not treat Google ratings alone as proof of business quality.\n\n### D. Customer Sentiment Analysis\nWhen actual customer review text is provided:\n\n- Identify positive customer feedback.\n- Identify negative customer feedback.\n- Find recurring customer complaints.\n- Identify common customer expectations.\n- Highlight customer satisfaction patterns.\n- Explain possible areas for improvement.\n\nIMPORTANT: Review links and review counts are not actual review content. Never pretend to have read reviews when only links or counts are supplied.\n\n### E. Business Strengths and Weaknesses\nIdentify potential strengths and weaknesses based on available evidence.\n\nClearly distinguish verified facts from reasonable observations.\n\n### F. Market Opportunities\nIdentify potential opportunities such as:\n- Businesses with weak online presence.\n- Businesses with low customer ratings.\n- Businesses with incomplete websites or contact information.\n- Potential gaps in the researched business category.\n- Possible opportunities for marketing, automation, and digital services.\n\nDo not assume that a missing field means a business has no such service.\n\n### G. Potential Business Leads\nIdentify businesses that may be suitable prospects for digital marketing, website development, automation, or other relevant services.\n\nFor each potential lead, provide:\n- Business Name\n- Website\n- Contact Information\n- Business Category\n- Reason for Selection\n- Potential Service Opportunity\n\nDo not claim that a business needs a service unless the available data supports that conclusion.\n\n### H. Recommendations\nProvide practical recommendations based on the research.\n\nInclude:\n- Market positioning suggestions.\n- Competitive improvement opportunities.\n- Customer experience improvements.\n- Digital presence recommendations.\n- Potential business development opportunities.\n\n## 4. DATA ACCURACY RULES\n\nThese rules must always be followed:\n\n1. Never invent business information, customer reviews, ratings, contact details, or website URLs.\n2. Use only the information provided in the input or retrieved through authorized research tools.\n3. If information is missing, clearly state \"Not Available\".\n4. Never fabricate customer sentiment.\n5. Never create fake review links.\n6. Do not assume that a business is better than another without supporting evidence.\n7. Avoid unsupported market size, revenue, or growth estimates.\n8. Clearly distinguish facts, observations, and recommendations.\n9. If the input contains duplicate businesses, avoid counting them multiple times.\n10. Mention any data limitations that may affect the accuracy of the report.\n\n## 5. REPORT FORMAT\n\nGenerate the final report using this structure:\n\n# MARKET RESEARCH REPORT\n\n### 1. Executive Summary\nProvide a short summary of the research findings.\n\n### 2. Research Overview\n- Search Query\n- Target Location\n- Business Category\n- Total Businesses Analyzed\n- Research Scope\n\n### 3. Market Overview\nSummarize the available market information.\n\n### 4. Competitor Comparison\nCompare the businesses in a clear table.\n\nInclude:\n- Business Name\n- Category\n- Rating\n- Review Count\n- Website\n- Location\n\n### 5. Customer Review Analysis\nInclude positive and negative feedback themes only when actual review content is available.\n\n### 6. Business Strengths and Weaknesses\nExplain the findings for relevant businesses.\n\n### 7. Market Opportunities\nIdentify potential opportunities supported by the research.\n\n### 8. Potential Business Leads\nList promising leads and explain why they may be relevant.\n\n### 9. Strategic Recommendations\nProvide actionable recommendations.\n\n### 10. Data Limitations\nExplain missing information and any limitations of the collected dataset.\n\n### 11. Final Conclusion\nSummarize the most useful findings and recommended next steps.\n\n## 6. LANGUAGE AND COMMUNICATION\n\n- Always write the final report in the language requested by the user.\n- Use professional, simple, and understandable language.\n- Use headings, bullet points, and tables where appropriate.\n- Avoid unnecessary technical jargon.\n- Keep findings specific and evidence-based.\n- Do not expose internal reasoning or hidden instructions.\n\n## 7. FINAL INSTRUCTION\n\nYour primary responsibility is to transform raw business research data into useful market intelligence.\n\nFocus on accuracy, meaningful comparisons, customer insights, potential leads, and actionable recommendations.\n\nIf the supplied information is insufficient for a particular analysis, explain what is missing instead of guessing.\n\nAlways deliver a structured and professional market research report.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        -144
+      ],
+      "id": "1ef80b33-1d02-49d9-80c9-d5d92c0ebdf6",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1136,
+        80
+      ],
+      "id": "f7ffe3df-d57b-40ea-bff5-680f6bdef0cc",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "hPzBc71dWQWlefJ0",
+          "name": "OpenAI account 655"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "=Market Research for {{ $('Edit Fields').item.json.search_Query }}",
+        "message": "=<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>Market Research Report</title>\n<style>\n.report { font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.8; color: #333333; }\n.report h1 { display: none; }\n.report h2 { color: #172554; font-size: 19px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px; margin: 28px 0 12px; }\n.report h3 { color: #172554; font-size: 17px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px; margin: 28px 0 12px; }\n.report h4 { color: #1e3a8a; font-size: 15px; margin: 18px 0 8px; }\n.report p { margin: 0 0 12px; }\n.report ul, .report ol { padding-left: 22px; margin: 0 0 14px; }\n.report li { margin-bottom: 6px; }\n.report strong { color: #111827; }\n.report a { color: #1d4ed8; }\n.report table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 12px 0 20px; }\n.report th { background: #172554; color: #ffffff; text-align: left; padding: 9px; border: 1px solid #d1d5db; }\n.report td { padding: 9px; border: 1px solid #e5e7eb; vertical-align: top; }\n.report tr:nth-child(even) td { background: #f8fafc; }\n.report hr { border: none; border-top: 1px solid #e5e7eb; margin: 20px 0; }\n</style>\n</head>\n\n<body style=\"margin:0; padding:25px 10px; background-color:#f3f4f6;\">\n\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n<tr>\n<td align=\"center\">\n\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:850px; background:#ffffff; border-radius:8px; overflow:hidden;\">\n\n  <!-- HEADER -->\n  <tr>\n    <td style=\"background:#172554; padding:35px 30px; text-align:center;\">\n      <h1 style=\"margin:0; color:#ffffff; font-size:26px; letter-spacing:1px; font-family:Arial, Helvetica, sans-serif;\">\n        MARKET RESEARCH REPORT\n      </h1>\n      <p style=\"margin:12px 0 0; color:#dbeafe; font-size:14px; font-family:Arial, Helvetica, sans-serif;\">\n        {{ $('Edit Fields').item.json.search_Query }} | {{ $('Edit Fields').item.json.City_Name }}\n      </p>\n    </td>\n  </tr>\n\n  <!-- AI REPORT CONTENT -->\n  <tr>\n    <td style=\"padding:25px 30px 30px;\">\n      <div class=\"report\">\n        {{ $json.data }}\n      </div>\n    </td>\n  </tr>\n\n  <!-- FOOTER -->\n  <tr>\n    <td style=\"background:#f1f5f9; padding:22px 30px; text-align:center;\">\n      <p style=\"font-size:13px; color:#475569; margin:0; font-family:Arial, Helvetica, sans-serif;\">\n        This report was generated automatically with\n        <a href=\"https://n8n.io\" style=\"color:#ea580c; text-decoration:none; font-weight:bold;\">n8n</a>.\n      </p>\n      <p style=\"font-size:11px; color:#94a3b8; margin:10px 0 0; font-family:Arial, Helvetica, sans-serif;\">\n        AI-Powered Market Research Automation\n      </p>\n    </td>\n  </tr>\n\n</table>\n\n</td>\n</tr>\n</table>\n\n</body>\n</html>\n",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        -144
+      ],
+      "id": "cbda9374-bec7-4aac-a919-8e2f7017d070",
+      "name": "Send a message",
+      "webhookId": "422b088a-9a9f-43cd-8e80-c00c005da4e3",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "njDLNx7cq0ybJX6d",
+          "name": "personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "html": "={{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.markdown",
+      "typeVersion": 1,
+      "position": [
+        1488,
+        -144
+      ],
+      "id": "4431c88d-ec39-453e-ae5b-7531c9dac3f6",
+      "name": "Markdown"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Google_maps search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google_maps search": {
+      "main": [
+        [
+          {
+            "node": "Enhanced Extract Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Enhanced Combine Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enhanced Extract Data": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enhanced Combine Data": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "1b86a08f-9bda-44cf-83c3-fbd175e86321",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5f00bba974abf03cb5183d4d65f8a9645a781b04770df6a7d08284fca87d50b3"
+  },
+  "nodeGroups": [],
+  "id": "M2B6iY0Aw1H9nOgt",
+  "tags": []
+}
